@@ -569,6 +569,7 @@ class LicenseManager:
                 "customer": (lic.get("customer") or {}).get("name"),
                 "edition": lic.get("edition"),
                 "term_type": lic.get("term_type"),
+                "starts_at": lic.get("starts_at"),
                 "expires_at": lic.get("expires_at"),
                 "features": lic.get("features") or {},
             } if lic else None,

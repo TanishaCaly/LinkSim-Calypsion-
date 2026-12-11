@@ -33,14 +33,14 @@ def _default_start(parsed: Dict[str, Any]) -> None:
               if isinstance(cfg, dict) and str(cfg.get("Station Type") or "").strip() == "Source"]
     if starts:
         for cfg in starts:
-            cfg.setdefault("MU Strategy", "cyclic")
+            cfg.setdefault("FE Strategy", "cyclic")
         return
     name = "Start"
     while name in stations:
-        name += " (MU)"
+        name += " (FE)"
     stations[name] = {
         "Station Type": "Source", "capacity": 1, "shifts_per_day": 1, "operator_per_station": 0,
-        "MU Strategy": "cyclic",
+        "FE Strategy": "cyclic",
     }
 
 

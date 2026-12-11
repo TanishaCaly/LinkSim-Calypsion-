@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import './auth.css'
 
-const STEPS = ['Build', 'Run', 'Replay', 'Improve']
+const STEPS = ['Build', 'Run', 'Analyze', 'Optimize']
 
 // The shared frame of the sign-in and sign-up pages: the dark brand side on the left, the form on the right.
 export default function AuthShell({ eyebrow, title, sub, children }: {

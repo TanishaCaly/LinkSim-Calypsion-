@@ -1202,16 +1202,16 @@ def test_parallel_group_successor_by_machine_name():
 
 
 def _start_line(strategy, priorities=None, quantities=None):
-    # Start (with its MU table + Exit Controller) -> M (1 min). Products are
+    # Start (with its FE table + Exit Controller) -> M (1 min). Products are
     # released batch by batch; each job comes its product's interval after
     # the job before it.
-    start = {"Station Type": "Source", "MU Strategy": strategy, "MU Table": [
-        {"mu": "tshirt", "number": 2, "name": "Tshirt"},
-        {"mu": "pant", "number": 2, "name": "Pant"},
-        {"mu": "shirt", "number": 1, "name": "Shirt"},
+    start = {"Station Type": "Source", "FE Strategy": strategy, "FE Table": [
+        {"fe": "tshirt", "number": 2, "name": "Tshirt"},
+        {"fe": "pant", "number": 2, "name": "Pant"},
+        {"fe": "shirt", "number": 1, "name": "Shirt"},
     ]}
     if priorities:
-        start["MU Priorities"] = priorities
+        start["FE Priorities"] = priorities
     stations = {"Start": start, "M": _station(operator_per_station=0, **{"Buffer Unlimited": True})}
     flow = {v: [{"operation": "M", "resource": "M", "duration": 1.0}] for v in ("tshirt", "pant", "shirt")}
     cfg = dict(SIM_CONFIG)
@@ -1249,11 +1249,11 @@ def test_start_percentage_or_unset_keeps_old_arrivals():
 
 
 def _two_starts(strategy_2="cyclic"):
-    # Start releases A (its MU table), Start 2 releases B; each part goes
+    # Start releases A (its FE table), Start 2 releases B; each part goes
     # through its own station. Both Starts start at minute 0, together.
     stations = {
-        "Start": {"Station Type": "Source", "MU Strategy": "cyclic", "MU Table": [{"mu": "a", "number": 3}]},
-        "Start 2": {"Station Type": "Source", "MU Strategy": strategy_2, "MU Table": [{"mu": "b", "number": 2}]},
+        "Start": {"Station Type": "Source", "FE Strategy": "cyclic", "FE Table": [{"fe": "a", "number": 3}]},
+        "Start 2": {"Station Type": "Source", "FE Strategy": strategy_2, "FE Table": [{"fe": "b", "number": 2}]},
         "MA": _station(operator_per_station=0, **{"Buffer Unlimited": True}),
         "MB": _station(operator_per_station=0, **{"Buffer Unlimited": True}),
     }
@@ -1276,7 +1276,7 @@ def test_each_start_releases_its_own_parts_at_the_same_time():
 
 def test_part_in_no_start_table_goes_to_first_start():
     sim = _two_starts()
-    sim.stations_data["Start 2"]["MU Table"] = []
+    sim.stations_data["Start 2"]["FE Table"] = []
     # B listed nowhere: released by the first Start, after its A batch (each
     # job its own product's interval after the job before it).
     assert sim._release_schedule() == [("a", 1, 0.0), ("a", 2, 4.0), ("a", 3, 8.0), ("b", 1, 18.0), ("b", 2, 28.0)]
@@ -1380,8 +1380,8 @@ def test_route_by_product_cyclic_is_strict_per_product(saved_strategy):
 
 def _assembly_line(assembly, a=2, b=2, wheel_time=2.0):
     stations = {
-        "Start": {"Station Type": "Source", "MU Strategy": "cyclic", "MU Table": [{"mu": "a", "number": a}]},
-        "Start 2": {"Station Type": "Source", "MU Strategy": "cyclic", "MU Table": [{"mu": "b", "number": b}]},
+        "Start": {"Station Type": "Source", "FE Strategy": "cyclic", "FE Table": [{"fe": "a", "number": a}]},
+        "Start 2": {"Station Type": "Source", "FE Strategy": "cyclic", "FE Table": [{"fe": "b", "number": b}]},
         "S1": _station(operator_per_station=0),
         "S5": _station(operator_per_station=0),
         "ASM": _station(operator_per_station=0, **{"Station Type": "Assembly", "Assembly": assembly}),
@@ -1398,8 +1398,8 @@ def _assembly_line(assembly, a=2, b=2, wheel_time=2.0):
 
 
 def _asm(**over):
-    cfg = {"table": "none", "mainMuFromPredecessor": 1, "mainMuDefault": True,
-           "mode": "delete_mus", "exitingMu": "main_mu",
+    cfg = {"table": "none", "mainFeFromPredecessor": 1, "mainFeDefault": True,
+           "mode": "delete_fes", "exitingFe": "main_fe",
            "lines": [{"from": "S1", "no": 1, "amount": 1}, {"from": "S5", "no": 2, "amount": 1}]}
     cfg.update(over)
     return cfg
@@ -1423,10 +1423,10 @@ def test_assembly_none_delete_main():
 
 
 def test_assembly_none_main_is_the_line_named():
-    # Main MU 2: line 2 (S5, the wheels) is the main part, with its own ASM
+    # Main FE 2: line 2 (S5, the wheels) is the main part, with its own ASM
     # time (0 min). b1 sits on ASM from 2 until a1 comes at 10 (a1 deleted);
     # b2 gets on at 10 and waits for a2 (S1 10-20).
-    result, _ = _run_sim(*_assembly_line(_asm(mainMuFromPredecessor=2, mainMuDefault=False)))
+    result, _ = _run_sim(*_assembly_line(_asm(mainFeFromPredecessor=2, mainFeDefault=False)))
     assert _ends(result, "ASM") == [("b-001", "06:10"), ("b-002", "06:20")]
     assert result["simulation_state"]["completed_jobs"] == 2
     parts = {e["job_id"]: e for e in result["completion_log"]["ASM"] if e["job_id"].startswith("a")}
@@ -1446,8 +1446,8 @@ def test_assembly_predecessors_attach_new_fe():
     # 1 body + 2 wheels -> a Car. b1, b2 in the room by 4 (b3 blocks S5);
     # a1 at 10 takes them: Car-001 10-15, S4 15-16; b3 in at 15 (when
     # Car-001 has left ASM), b4 at 17; a2 at 20 takes them: Car-002 20-25.
-    cfg = _asm(table="predecessors", mainMuFromPredecessor=1, mainMuDefault=True, mode="attach_mus",
-               exitingMu="new_fe", newFeName="Car",
+    cfg = _asm(table="predecessors", mainFeFromPredecessor=1, mainFeDefault=True, mode="attach_fes",
+               exitingFe="new_fe", newFeName="Car",
                lines=[{"from": "S1", "no": 1, "amount": 1}, {"from": "S5", "no": 2, "amount": 2}])
     result, _ = _run_sim(*_assembly_line(cfg, b=4))
     assert _ends(result, "S4") == [("Car-001", "06:16"), ("Car-002", "06:26")]
@@ -1461,22 +1461,22 @@ def test_assembly_predecessors_attach_new_fe():
 
 
 def test_assembly_flow_entity_takes_parts_by_product():
-    cfg = _asm(table="mu_types", mainMuFromPredecessor=1, mainMuDefault=True, muTypeRows=[{"mu": "b", "amount": 1}])
+    cfg = _asm(table="fe_types", mainFeFromPredecessor=1, mainFeDefault=True, feTypeRows=[{"fe": "b", "amount": 1}])
     result, _ = _run_sim(*_assembly_line(cfg))
     assert _ends(result, "S4") == [("a-001", "06:16"), ("a-002", "06:26")]
 
 
 def test_assembly_flow_entity_part_not_in_table_stops_the_run():
-    cfg = _asm(table="mu_types", mainMuFromPredecessor=1, mainMuDefault=True, muTypeRows=[{"mu": "c", "amount": 1}])
+    cfg = _asm(table="fe_types", mainFeFromPredecessor=1, mainFeDefault=True, feTypeRows=[{"fe": "c", "amount": 1}])
     with pytest.raises(ValueError, match="ASM: b comes in from S5, but it isn't in the FE table"):
         _run_sim(*_assembly_line(cfg))
 
 
 @pytest.mark.parametrize("over, message", [
-    ({"exitingMu": "new_fe", "newFeName": "Car"}, "Delete entity keeps only the main part"),
-    ({"mode": "attach_mus"}, "with 2 lines, Attach all parts needs a New FE"),
-    ({"mainMuFromPredecessor": 3, "mainMuDefault": False}, "Main FE from predecessor is 3, but only 2 lines come in"),
-    ({"mode": "attach_mus", "exitingMu": "new_fe", "newFeName": " "}, "give the New FE a name"),
+    ({"exitingFe": "new_fe", "newFeName": "Car"}, "Delete entity keeps only the main part"),
+    ({"mode": "attach_fes"}, "with 2 lines, Attach all parts needs a New FE"),
+    ({"mainFeFromPredecessor": 3, "mainFeDefault": False}, "Main FE from predecessor is 3, but only 2 lines come in"),
+    ({"mode": "attach_fes", "exitingFe": "new_fe", "newFeName": " "}, "give the New FE a name"),
 ])
 def test_assembly_settings_that_cannot_work_stop_the_run(over, message):
     with pytest.raises(ValueError, match=message):
@@ -1484,7 +1484,7 @@ def test_assembly_settings_that_cannot_work_stop_the_run(over, message):
 
 
 def test_assembly_flow_entity_main_line_too_big_stops_the_run():
-    cfg = _asm(table="mu_types", mainMuFromPredecessor=3, mainMuDefault=False, muTypeRows=[{"mu": "b", "amount": 1}])
+    cfg = _asm(table="fe_types", mainFeFromPredecessor=3, mainFeDefault=False, feTypeRows=[{"fe": "b", "amount": 1}])
     with pytest.raises(ValueError, match="Main FE from predecessor is 3, but only 2 lines come in"):
         _run_sim(*_assembly_line(cfg))
 
@@ -1494,12 +1494,12 @@ def test_assembly_after_a_split_takes_a_job_from_each_station():
     # station it actually leaves, so S1's and S2's jobs are joined in pairs
     # (before, every job counted as S1's and the line jammed).
     stations = {
-        "Start": {"Station Type": "Source", "MU Strategy": "cyclic", "MU Table": [{"mu": "p", "number": 6}]},
+        "Start": {"Station Type": "Source", "FE Strategy": "cyclic", "FE Table": [{"fe": "p", "number": 6}]},
         "S1": _station(operator_per_station=0),
         "S2": _station(operator_per_station=0),
         "ASM": _station(operator_per_station=0, **{"Station Type": "Assembly", "Assembly": {
-            "table": "none", "mainMuFromPredecessor": 1, "mainMuDefault": True,
-            "mode": "delete_mus", "exitingMu": "main_mu",
+            "table": "none", "mainFeFromPredecessor": 1, "mainFeDefault": True,
+            "mode": "delete_fes", "exitingFe": "main_fe",
             "lines": [{"from": "S1", "no": 1, "amount": 1}, {"from": "S2", "no": 2, "amount": 1}]}}),
         "S3": _station(operator_per_station=0),
     }
@@ -1535,7 +1535,7 @@ def test_station_named_assembly_without_settings_runs_as_before():
 
 def _two_bodies(**over):
     # Predecessors: 2 bodies (line 1, the main line) + 3 wheels (line 2).
-    return _asm(table="predecessors", mainMuFromPredecessor=1, mainMuDefault=True,
+    return _asm(table="predecessors", mainFeFromPredecessor=1, mainFeDefault=True,
                 lines=[{"from": "S1", "no": 1, "amount": 2}, {"from": "S5", "no": 2, "amount": 3}], **over)
 
 
@@ -1555,7 +1555,7 @@ def test_assembly_main_line_amount_more_than_one_delete():
 
 def test_assembly_main_line_amount_more_than_one_attach_new_fe():
     result, _ = _run_sim(*_assembly_line(
-        _two_bodies(mode="attach_mus", exitingMu="new_fe", newFeName="Car"), a=4, b=6))
+        _two_bodies(mode="attach_fes", exitingFe="new_fe", newFeName="Car"), a=4, b=6))
     assert _ends(result, "S4") == [("Car-001", "06:26"), ("Car-002", "06:46")]
     assert sorted(result["simulation_state"]["assemblies"]["Car-001"]["parts"]) == ["a-002", "b-001", "b-002", "b-003"]
 
@@ -1794,7 +1794,7 @@ def test_worker_jobs_count_a_scrapped_part():
 def test_assembly_worker_called_only_when_every_part_is_there():
     # The body is on ASM from 10 but its wheel comes at 20: Op1 is called at
     # 20 (not 10), works 20-25 and is released when the Car is made.
-    stations, flow, qty = _assembly_line(_asm(mode="attach_mus", exitingMu="new_fe", newFeName="Car"), wheel_time=20.0)
+    stations, flow, qty = _assembly_line(_asm(mode="attach_fes", exitingFe="new_fe", newFeName="Car"), wheel_time=20.0)
     stations["ASM"]["Worker Controller"] = "WC1"
     stations["WC1"] = _station(operator_per_station=0, **{
         "Station Type": "Worker Controller", "Pool Workers": [_pool_worker("Op1")]})
@@ -1879,7 +1879,7 @@ def test_station_states_failed_is_the_breakdowns_in_shift():
 
 def test_station_states_assembly_waiting_for_parts_is_free():
     # The body waits 10 + 10 min on ASM for its wheels: Free, not Working.
-    result, _ = _run_sim(*_assembly_line(_asm(mode="attach_mus", exitingMu="new_fe", newFeName="Car"),
+    result, _ = _run_sim(*_assembly_line(_asm(mode="attach_fes", exitingFe="new_fe", newFeName="Car"),
                                          wheel_time=20.0), sim_time=480.0)
     assert _minutes(result, "ASM") == {"working": 10.0, "free": 470.0, "setup": 0.0, "blocked": 0.0, "failed": 0.0}
     assert "Start" not in result["station_states"]
@@ -1971,10 +1971,34 @@ def test_buffer_states_unlimited_is_never_full():
     assert _buffer_states_line(0, unlimited=True) == {"empty": 411.0, "occupied": 69.0, "full": 0.0}
 
 
+def test_parts_still_in_buffer_at_end_of_run():
+    # A (1 min) -> BUF (room 8) -> B (10 min), run 41 min. B starts jobs 1-4
+    # at 1, 11, 21, 31; job 4 ends exactly at the run's end, so job 5 is
+    # handed to B in the last instant but never starts there. Jobs 5-8 are
+    # still in the buffer: Waiting, with the time waited so far — not
+    # "Completed, No delay" — and counted inside, not as passed through.
+    stations = {"A": _station(operator_per_station=0),
+                "BUF": _station(operator_per_station=0, **{"Station Type": "Buffer", "Buffer Capacity": 8}),
+                "B": _station(operator_per_station=0)}
+    flow = {"a": [{"operation": "A", "resource": "A", "duration": 1.0},
+                  {"operation": "BUF", "resource": "BUF", "duration": 0.0},
+                  {"operation": "B", "resource": "B", "duration": 10.0}]}
+    result, _ = _sim(stations, flow, {"a": 8}, SIM_TIME=41.0)
+    b = result["buffer_states"]["BUF"]
+    assert (b["current_parts"], b["completed_parts"]) == (4, 4)
+    rows = {e["job_id"]: e for e in result["completion_log"]["BUF"]}
+    assert rows["a-002"]["status"] == "Completed" and rows["a-002"]["delay_reason"].startswith("Waited 9")
+    for n, went_in in ((5, 5), (6, 6), (7, 7), (8, 8)):
+        e = rows[f"a-00{n}"]
+        assert e["status"] == "Waiting"
+        assert e["process_end_time_real"][11:16] == "06:41"
+        assert e["delay_reason"] == f"Still in buffer at end of run — waited {41 - went_in} min"
+
+
 # Start: parts delivered / End: parts collected (parts_flow), after warm-up.
 
 def test_parts_flow_assembly_delivers_parts_collects_cars():
-    result, _ = _run_sim(*_assembly_line(_asm(mode="attach_mus", exitingMu="new_fe", newFeName="Car")), sim_time=480.0)
+    result, _ = _run_sim(*_assembly_line(_asm(mode="attach_fes", exitingFe="new_fe", newFeName="Car")), sim_time=480.0)
     assert result["parts_flow"] == {"delivered": {"Start": {"a": 2}, "Start 2": {"b": 2}},
                                     "collected": {"S4": {"a": {"Car": 2}}}}
 

@@ -1081,6 +1081,10 @@ class ManufacturingSimulation:
         self.env = simpy.Environment()
         self.job_log = {}
         self.completion_log = {}
+        # Buffer trace entries of parts still inside a Buffer box:
+        # id(entry) -> (entry, time it went in). Closed when the part leaves;
+        # whatever is left at the end of the run is still in the buffer.
+        self._open_buffer_entries: Dict[int, Tuple[Dict[str, Any], float]] = {}
         self.bottleneck_store = {}
         self.simulation_state = {
             "start_date": self._resolve_start_date(),
@@ -1616,20 +1620,20 @@ class ManufacturingSimulation:
 
     def _release_groups(self) -> Optional[List[Tuple[Dict[str, Any], List[str]]]]:
         """
-        Each Start with the products it releases: the ones its own MU table
+        Each Start with the products it releases: the ones its own FE table
         lists (a product no Start lists: the first Start). None = no Start
-        has an Exit Controller ("MU Strategy") set — every product then
+        has an Exit Controller ("FE Strategy") set — every product then
         arrives on its own, as before.
         """
         starts = [s for s in self.stations_data.values() if _station_type(s) == STATION_TYPE_SOURCE]
-        if not any(s.get("MU Strategy") for s in starts):
+        if not any(s.get("FE Strategy") for s in starts):
             return None
         claimed: set = set()
         groups: List[Tuple[Dict[str, Any], List[str]]] = []
         for start in starts:
             own: List[str] = []
-            for row in start.get("MU Table") or []:
-                v = str(row.get("mu", "")) if isinstance(row, dict) else ""
+            for row in start.get("FE Table") or []:
+                v = str(row.get("fe", "")) if isinstance(row, dict) else ""
                 if v in self.variant_quantities and v not in claimed:
                     own.append(v)
                     claimed.add(v)
@@ -1640,24 +1644,24 @@ class ManufacturingSimulation:
 
     def _release_order(self, start: Dict[str, Any], products: List[str]) -> Optional[List[str]]:
         """
-        A Start's Exit Controller ("MU Strategy", set in its panel): the order
+        A Start's Exit Controller ("FE Strategy", set in its panel): the order
         its products are released in, each product as one whole batch. None =
         Percentage (UI only for now) — its products then arrive on their own.
-          cyclic    — the MU table's order (tshirt, pant, shirt, ...); also
+          cyclic    — the FE table's order (tshirt, pant, shirt, ...); also
                       a Start with none set, when another Start has one
           random    — a random order (fixed seed, so runs repeat)
-          successor — by "MU Priorities" (1 first); the table's order unless
+          successor — by "FE Priorities" (1 first); the table's order unless
                       every product has a different priority 1..n
         Products with no quantity (or no route) are left out.
         """
-        strategy = str(start.get("MU Strategy") or "cyclic").strip().lower()
+        strategy = str(start.get("FE Strategy") or "cyclic").strip().lower()
         if strategy not in ("cyclic", "random", "successor"):
             return None
         products = [v for v in products if self.variant_quantities.get(v, 0) > 0 and v in self.processflow_data]
         if strategy == "random":
             random.Random(ROUTING_SEED).shuffle(products)
         elif strategy == "successor":
-            prios = start.get("MU Priorities") or {}
+            prios = start.get("FE Priorities") or {}
             values = [prios.get(v) for v in products] if isinstance(prios, dict) else []
             if sorted(p for p in values if isinstance(p, (int, float))) == list(range(1, len(products) + 1)):
                 products = [v for _, v in sorted(zip(values, products))]
@@ -1896,6 +1900,11 @@ class ManufacturingSimulation:
                     # the station before it) and counts as finished below.
                     self._hold_in_last_buffer(trace)
                     continue
+                # Open until the part really leaves: if the run ends first,
+                # _close_open_buffer_entries reports it as still inside.
+                tracked = not box.passes_through
+                if tracked:
+                    self._open_buffer_entries[id(trace)] = (trace, trace_start)
                 if nxt is None:
                     release()
                 elif into_room:
@@ -1904,6 +1913,13 @@ class ManufacturingSimulation:
                 else:
                     pending_zero_buffer, box_place, carried, chosen, handed_allowed = yield from self._hand_off_next(
                         resource_name, nxt, release, in_box, route_type)
+                if tracked and self._run_over():
+                    # The next station took it in the run's last instant (the
+                    # job ahead was cut 1e-6 before the end), so it never
+                    # really left: it stays in the buffer, counted inside.
+                    station_cfg["buffer_cutoff_inside"] = station_cfg.get("buffer_cutoff_inside", 0) + 1
+                    continue
+                self._open_buffer_entries.pop(id(trace), None)
                 self._close_passthrough(trace, trace_start)
                 continue
 
@@ -2349,11 +2365,11 @@ class ManufacturingSimulation:
                     if sensor > length else f"{name}: sensor length can't be below 0 m")
 
     def _start_of(self, variant: str) -> Optional[str]:
-        """The Start that releases a product: the one whose MU table lists it
+        """The Start that releases a product: the one whose FE table lists it
         (none does: the first Start)."""
         starts = [(n, s) for n, s in self.stations_data.items() if _station_type(s) == STATION_TYPE_SOURCE]
         for name, start in starts:
-            if any(isinstance(r, dict) and str(r.get("mu", "")) == variant for r in start.get("MU Table") or []):
+            if any(isinstance(r, dict) and str(r.get("fe", "")) == variant for r in start.get("FE Table") or []):
                 return name
         return starts[0][0] if starts else None
 
@@ -2392,8 +2408,8 @@ class ManufacturingSimulation:
             raise ValueError(f"{name}: {msg}")
 
         table = str(cfg.get("table") or "none")
-        mode = "attach" if cfg.get("mode") == "attach_mus" else "delete"
-        new_fe = cfg.get("exitingMu") == "new_fe"
+        mode = "attach" if cfg.get("mode") == "attach_fes" else "delete"
+        new_fe = cfg.get("exitingFe") == "new_fe"
         new_name = str(cfg.get("newFeName") or "").strip()
         raw_lines = cfg.get("lines")
         if isinstance(raw_lines, list) and raw_lines:
@@ -2404,8 +2420,8 @@ class ManufacturingSimulation:
             lines = [(f, i + 1, 1) for i, f in enumerate(dict.fromkeys(a for a in arrivals if a))]
         if not lines:
             return None
-        default_main = cfg.get("mainMuDefault", cfg.get("mainMuFromPredecessor", 1) == 1)
-        main_value = 1 if default_main else int(cfg.get("mainMuFromPredecessor") or 1)
+        default_main = cfg.get("mainFeDefault", cfg.get("mainFeFromPredecessor", 1) == 1)
+        main_value = 1 if default_main else int(cfg.get("mainFeFromPredecessor") or 1)
 
         if new_fe and mode == "delete":
             fail("Delete entity keeps only the main part — a New FE needs Attach all parts (or choose Main FE).")
@@ -2426,16 +2442,16 @@ class ManufacturingSimulation:
                 main = next((l for l in lines if l[1] == main_value), None)
                 if main is None:
                     fail(f"no line has No. {main_value} — the main part (Main FE from predecessor).")
-            if table == "mu_types":
+            if table == "fe_types":
                 needs: Dict[str, int] = {}
-                for row in cfg.get("muTypeRows") or []:
-                    mu = str((row or {}).get("mu") or "").strip()
+                for row in cfg.get("feTypeRows") or []:
+                    fe = str((row or {}).get("fe") or "").strip()
                     amount = int((row or {}).get("amount") or 0)
-                    if not mu:
+                    if not fe:
                         fail("choose an FE for every row of the FE table.")
                     if amount < 1:
                         fail("every FE amount must be 1 or more.")
-                    needs[f"fe:{mu}"] = needs.get(f"fe:{mu}", 0) + amount
+                    needs[f"fe:{fe}"] = needs.get(f"fe:{fe}", 0) + amount
             else:
                 needs = {f"line:{f}": max(1, amount) for f, _, amount in lines if f != main[0]}
                 # More than 1 from the main line: the first sits on the
@@ -2490,9 +2506,9 @@ class ManufacturingSimulation:
             def role_for(variant: str, line: Optional[str]) -> Tuple[str, Optional[str]]:
                 if line == spec["main_from"]:
                     return ("main", None)
-                key = f"fe:{variant}" if spec["type"] == "mu_types" else f"line:{line}"
+                key = f"fe:{variant}" if spec["type"] == "fe_types" else f"line:{line}"
                 if key not in spec["needs"]:
-                    if spec["type"] == "mu_types":
+                    if spec["type"] == "fe_types":
                         raise ValueError(f"{name}: {variant} comes in from {line}, but it isn't in the FE table.")
                     raise ValueError(f"{name}: {variant} comes in from {line}, which isn't one of its lines "
                                      f"— open the Assembly on the Canvas and save again.")
@@ -3918,7 +3934,22 @@ class ManufacturingSimulation:
         cts = [e["Cycle Time"] for e in entries if e.get("status") == "Completed" and "Cycle Time" in e]
         return round(max(cts), 2) if cts else 0.0
 
+    def _close_open_buffer_entries(self) -> None:
+        """Parts still in a Buffer box when the run ends: their trace entry
+        was written "Completed" when they went in. Mark them Waiting, with
+        how long they have waited so far; the entry runs to the end of the
+        run so the replay shows them sitting in the box."""
+        end = round(self.env.now, 4)
+        stamp = (self.simulation_state["start_date"] + timedelta(minutes=end)).strftime("%Y-%m-%d %H:%M:%S")
+        for entry, start in self._open_buffer_entries.values():
+            waited = max(0.0, end - start)
+            entry["status"] = "Waiting"
+            entry["process_end_time_real"] = stamp
+            entry["delay_reason"] = f"Still in buffer at end of run — waited {round(waited, 2):g} min"
+        self._open_buffer_entries = {}
+
     def _collect_results(self) -> Dict[str, Any]:
+        self._close_open_buffer_entries()
         sim_time = self.sim_config.get("SIM_TIME", 1) or 1
         station_stats = {
             name: {
@@ -4002,7 +4033,9 @@ class ManufacturingSimulation:
             # Parts, as for a station: in the buffer at the end of the run;
             # left it (moved on) after the warm-up; scrap — a buffer never
             # scraps a part, always 0.
-            out[name]["current_parts"] = len(box.items)
+            # + parts the next station took in the run's last instant: they
+            # never really left (see the Buffer step in _process_variant).
+            out[name]["current_parts"] = len(box.items) + cfg.get("buffer_cutoff_inside", 0)
             out[name]["completed_parts"] = cfg.get("buffer_parts_left", 0)
             out[name]["scrapped_parts"] = 0
         return out

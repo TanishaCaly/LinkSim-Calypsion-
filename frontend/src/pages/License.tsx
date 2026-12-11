@@ -1,12 +1,10 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { isLicensed, licenseApi, licenseQuery, licenseQueryKey, type LicenseStatus } from '@/api/license'
+import { fmtLicenseDate as fmtDate, isLicensed, licenseApi, licenseQuery, licenseQueryKey, type LicenseStatus } from '@/api/license'
 import { authApi } from '@/api/auth'
 import AuthShell from '@/components/auth/AuthShell'
-
-const fmtDate = (unix: number | null | undefined) =>
-  unix ? new Date(unix * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : null
+import { useAppStore } from '@/store/useAppStore'
 
 // The activation page: enter a license key, see the license, or free its
 // seat. Desktop: the PC's license (before login). Web: the signed-in
@@ -15,6 +13,7 @@ export default function License() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const showToast = useAppStore((s) => s.showToast)
   const { data: status, error: loadError } = useQuery({ ...licenseQuery(), staleTime: 0 })
 
   const [key, setKey] = useState<string | null>(null)
@@ -52,10 +51,18 @@ export default function License() {
     navigate('/login', { replace: true })
   }
 
+  // The pop-up shows once the app opens: "License Activated", with its dates.
+  function activated(s: LicenseStatus) {
+    const from = fmtDate(s.license?.starts_at)
+    const until = fmtDate(s.license?.expires_at) ?? 'no end date'
+    showToast('License Activated', 'success', from ? `Valid from ${from} to ${until}` : `Valid until ${until}`)
+    goToApp()
+  }
+
   async function handleActivate(e: FormEvent) {
     e.preventDefault()
     const s = await run(() => licenseApi.activate(keyValue))
-    if (s && isLicensed(s)) goToApp()
+    if (s && isLicensed(s)) activated(s)
   }
 
   async function handleRequest() {
@@ -82,7 +89,7 @@ export default function License() {
     if (!file) return
     const text = await file.text()
     const s = await run(() => licenseApi.importLicenseFile(text))
-    if (s && isLicensed(s)) goToApp()
+    if (s && isLicensed(s)) activated(s)
   }
 
   if (loadError) {
@@ -122,6 +129,7 @@ export default function License() {
           <dt>Licensed to</dt><dd>{lic?.customer ?? '—'}</dd>
           <dt>Edition</dt><dd>{lic?.edition ?? '—'}</dd>
           <dt>Key</dt><dd>{status.key}</dd>
+          <dt>Valid from</dt><dd>{fmtDate(lic?.starts_at) ?? '—'}</dd>
           <dt>Valid until</dt><dd>{fmtDate(lic?.expires_at) ?? 'No end date'}</dd>
         </dl>
         {error && <div className="err">{error}</div>}

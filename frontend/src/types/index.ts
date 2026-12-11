@@ -11,14 +11,14 @@ export interface StationConfig {
   // A machine of a parallel group: the group's name (e.g. "Station 2" for
   // Station 2 #1, #2, #3). The group's machines share one waiting line.
   'Parallel Group'?: string
-  // Start (Source) only — its MU table (see MuRow). Product, Number and
+  // Start (Source) only — its FE table (see FeRow). Product, Number and
   // Interval are the scenario's own variants / quantities / intervals; only
   // Name is kept here alone.
-  'MU Table'?: MuRow[]
-  // Start (Source) only — its Exit Controller (see StationNodeData.muStrategy).
-  'MU Strategy'?: 'cyclic' | 'random' | 'successor' | 'percentage'
-  'MU Priorities'?: Record<string, number>
-  'MU Percentages'?: Record<string, number>
+  'FE Table'?: FeRow[]
+  // Start (Source) only — its Exit Controller (see StationNodeData.feStrategy).
+  'FE Strategy'?: 'cyclic' | 'random' | 'successor' | 'percentage'
+  'FE Priorities'?: Record<string, number>
+  'FE Percentages'?: Record<string, number>
   // Conveyor only — minutes to traverse the belt. Older scenarios only; the
   // engine uses it when there is no Conveyor Speed.
   'Transport Time'?: number
@@ -397,7 +397,7 @@ export interface UploadResponse {
 
 // ─── Canvas node types ───────────────────────────────────────────────────────
 
-// One row of a Start's MU table: product (MU), how many (Number), display
+// One row of a Start's FE table: product (FE), how many (Number), display
 // name, minutes between its jobs (Interval; empty = all at once), colour.
 // Dismantle station settings, as in Tecnomatix's DismantleStation
 // Attributes tab. Saved with the scenario (as 'Dismantle'). The simulation
@@ -433,15 +433,15 @@ export interface DismantleRow {
 
 // Assembly station settings, as in Tecnomatix's AssemblyStation Attributes
 // tab. Only the options seen so far are listed; more come later.
-// 'mu_types' is shown as "Flow Entity(FE)". The last two are no longer
+// 'fe_types' is shown as "Flow Entity(FE)". The last two are no longer
 // offered (an older saved one opens as None).
-export type AssemblyTableKind = 'none' | 'predecessors' | 'mu_types' | 'depends_on_main_mu' | 'fillup_main_mu'
+export type AssemblyTableKind = 'none' | 'predecessors' | 'fe_types' | 'depends_on_main_fe' | 'fillup_main_fe'
 
 // One row of the Assembly Table: Predecessors mode fills `predecessor`,
-// Flow Entity(FE) mode fills `mu`. Assembly Time in minutes; Sequence Number optional.
+// Flow Entity(FE) mode fills `fe`. Assembly Time in minutes; Sequence Number optional.
 export interface AssemblyTableRow {
   predecessor?: number
-  mu?: string
+  fe?: string
   amount: number
   // Flow Entity(FE) rows only.
   assemblyTime?: number
@@ -460,12 +460,12 @@ export interface AssemblyNeed {
 
 export interface AssemblyConfig {
   table: AssemblyTableKind
-  mainMuFromPredecessor: number
+  mainFeFromPredecessor: number
   // Ticked = the default, predecessor 1 (absent: ticked when it is 1).
-  mainMuDefault?: boolean
-  mode: 'delete_mus' | 'attach_mus'
+  mainFeDefault?: boolean
+  mode: 'delete_fes' | 'attach_fes'
   // What leaves the assembly ("Assembled FE"): the main part, or a new one.
-  exitingMu: 'main_mu' | 'new_fe'
+  exitingFe: 'main_fe' | 'new_fe'
   // New FE only: the name of the new product made by joining the parts.
   newFeName?: string
   // Assembly needs: one entry per incoming line (absent: No. in the order connected, amount 1).
@@ -476,11 +476,11 @@ export interface AssemblyConfig {
   lines?: AssemblyNeed[]
   // Kept apart so switching between the two doesn't lose either table.
   predecessorRows: AssemblyTableRow[]
-  muTypeRows: AssemblyTableRow[]
+  feTypeRows: AssemblyTableRow[]
 }
 
-export interface MuRow {
-  mu: string
+export interface FeRow {
+  fe: string
   number: number
   name: string
   interval?: number | null
@@ -501,14 +501,14 @@ export interface StationNodeData {
   // A box pasted on the Canvas: the station it was copied from, whose saved
   // settings it starts with.
   copiedFrom?: string
-  // Start (Source) only — the MU table: one row per product (variant) the
+  // Start (Source) only — the FE table: one row per product (variant) the
   // Start creates (see MuTableDialog).
   // Start (Source) only — its Exit Controller: the order the products are
   // released in, each product as one whole batch. Percentage is UI only.
-  muStrategy?: 'cyclic' | 'random' | 'successor' | 'percentage'
-  muPriorities?: Record<string, number>
-  muPercentages?: Record<string, number>
-  muTable?: MuRow[]
+  feStrategy?: 'cyclic' | 'random' | 'successor' | 'percentage'
+  fePriorities?: Record<string, number>
+  fePercentages?: Record<string, number>
+  feTable?: FeRow[]
   // Set once from the palette item used to create this node (Station/Assembly/
   // Inspection/Packaging). Kept separate from `label` so renaming a station
   // doesn't lose its type-specific fields (e.g. Assembly Count).

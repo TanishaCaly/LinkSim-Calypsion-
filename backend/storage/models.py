@@ -29,10 +29,24 @@ class User(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     username = Column(String(100), nullable=False, unique=True, index=True)
+    # Required at signup (enforced in the auth route), but the column stays
+    # nullable so pre-multi-user rows and the desktop /auto user don't break.
     email = Column(String(255), nullable=True, unique=True, index=True)
     password_hash = Column(String(255), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     is_active = Column(Boolean, nullable=False, default=True)
+
+    # Email verification: a new web account can't sign in until it's verified
+    # (see backend/api/auth.py). Existing accounts were backfilled to True by
+    # the one-time migration in database.py.
+    email_verified = Column(Boolean, nullable=False, default=False)
+    # Pending verify-email / password-reset tokens, stored as a SHA-256 hash of
+    # the random token (the raw token only ever lives in the emailed link, so a
+    # DB leak can't be replayed). NULL when no token is outstanding.
+    verification_token_hash = Column(String(64), nullable=True)
+    verification_expires = Column(DateTime, nullable=True)
+    reset_token_hash = Column(String(64), nullable=True)
+    reset_expires = Column(DateTime, nullable=True)
 
 
 class UserLicense(Base):

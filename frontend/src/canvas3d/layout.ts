@@ -379,7 +379,7 @@ export function buildScene3D(
         return !own || products === undefined || products.includes(variant)
       }).length
     if (type === 'Source') {
-      if (n.data.muStrategy && propOf.has(n.id)) propOf.get(n.id)!.routing = `Release: ${cap(n.data.muStrategy)}`
+      if (n.data.feStrategy && propOf.has(n.id)) propOf.get(n.id)!.routing = `Release: ${cap(n.data.feStrategy)}`
     } else if (machineOf.has(n.id)) {
       if (n.data.routeByProduct && nextOf(false) > 1) machineOf.get(n.id)!.routing = 'Exit: Route by product'
       else if (nextOf(true) > 1) machineOf.get(n.id)!.routing = `Exit: ${cap(n.data.exitStrategy ?? 'cyclic')}`

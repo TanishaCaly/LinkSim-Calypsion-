@@ -1,5 +1,5 @@
 // Each product (variant) has its own colour so its jobs can be told apart —
-// picked in the Start's MU table; until then, these defaults in table order.
+// picked in the Start's FE table; until then, these defaults in table order.
 // All dark enough to read the white job number on.
 export const VARIANT_COLORS = [
   '#3b82f6', // blue
@@ -16,7 +16,7 @@ export const VARIANT_COLORS = [
   '#e11d48', // rose
 ]
 
-/** The default colour of the product at `index` in the MU table. */
+/** The default colour of the product at `index` in the FE table. */
 export function defaultVariantColor(index: number): string {
   return VARIANT_COLORS[index % VARIANT_COLORS.length]
 }

@@ -5,7 +5,7 @@ import { BarChart3, FolderOpen, GitBranch, Sparkles, Sun, Moon, LogOut, Check, A
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store/useAppStore'
 import { authApi } from '@/api/auth'
-import { licenseQuery } from '@/api/license'
+import { fmtLicenseDate, licenseQuery } from '@/api/license'
 
 const nav = [
   { to: '/canvas', icon: GitBranch, label: 'Workspace' },
@@ -93,14 +93,23 @@ export default function Layout() {
         </nav>
 
         <div className="flex items-center gap-2">
-          {/* Desktop build: this PC's license (details, deactivate) */}
+          {/* This PC's license: a chip with its end date (opens details, deactivate) */}
           {license?.enabled && (
             <button
               onClick={() => (leaveGuard ? leaveGuard(() => navigate('/license')) : navigate('/license'))}
-              title={license.state === 'offline' ? 'License server unreachable — working offline' : 'License'}
-              className={cn(iconButton, license.state === 'offline' && 'text-amber-600')}
+              title={license.state === 'offline' ? 'License server unreachable — working offline' : 'License details'}
+              className={cn(
+                'flex h-9 items-center gap-2 whitespace-nowrap rounded-full border border-ls-line bg-ls-page px-3.5 text-[12.5px] text-ls-ink2 transition-colors hover:bg-ls-chip',
+                license.state === 'offline' && 'text-amber-600'
+              )}
             >
-              {license.state === 'offline' ? <WifiOff className="h-4 w-4" /> : <KeyRound className="h-4 w-4" />}
+              {license.state === 'offline' ? <WifiOff className="h-4 w-4 shrink-0" /> : <KeyRound className="h-4 w-4 shrink-0" />}
+              {license.license && (
+                <span className="max-[1200px]:hidden">
+                  <span className="text-ls-mute">License valid until</span>{' '}
+                  <b className="font-semibold text-ls-ink">{fmtLicenseDate(license.license.expires_at) ?? 'no end date'}</b>
+                </span>
+              )}
             </button>
           )}
           <button
@@ -122,20 +131,27 @@ export default function Layout() {
       </main>
 
       {/* Toast */}
+      {/* Top-centre, solid colour, so it stands out from the page */}
       {toast && (
-        <div
-          key={toast.message + (toast.detail ?? '')}
-          onClick={clearToast}
-          className="toast fixed bottom-6 right-6 z-50 flex w-max max-w-sm cursor-pointer items-center gap-3 overflow-hidden rounded-[14px] border border-ls-line bg-ls-card py-3 pl-3 pr-5 text-[13px] text-ls-ink shadow-[0_10px_28px_rgba(16,24,40,.14)]"
-        >
-          <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full', toast.type === 'error' ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600')}>
-            {toast.type === 'error' ? <AlertCircle className="h-4 w-4" /> : <Check className="h-4 w-4" />}
-          </span>
-          <div className="min-w-0">
-            <b className="block font-semibold leading-tight">{toast.message}</b>
-            {toast.detail && <small className="mt-0.5 block truncate text-xs leading-tight text-ls-ink2">{toast.detail}</small>}
+        <div className="pointer-events-none fixed inset-x-0 top-[74px] z-50 flex justify-center px-4">
+          <div
+            key={toast.message + (toast.detail ?? '')}
+            onClick={clearToast}
+            role="status"
+            className={cn(
+              'toast pointer-events-auto relative flex w-max min-w-[280px] max-w-md cursor-pointer items-center gap-3 overflow-hidden rounded-lg border border-slate-700 border-l-4 bg-slate-900 py-3 pl-3.5 pr-5 text-[13.5px] text-white shadow-[0_12px_32px_rgba(15,23,42,.35)]',
+              toast.type === 'error' ? 'border-l-red-500' : 'border-l-emerald-500'
+            )}
+          >
+            {toast.type === 'error'
+              ? <AlertCircle className="h-[18px] w-[18px] shrink-0 text-red-400" />
+              : <Check className="h-[18px] w-[18px] shrink-0 text-emerald-400" strokeWidth={2.5} />}
+            <div className="min-w-0">
+              <b className="block font-semibold leading-tight">{toast.message}</b>
+              {toast.detail && <small className="mt-1 block truncate text-xs leading-tight text-slate-300">{toast.detail}</small>}
+            </div>
+            <i className={cn('toast-bar absolute bottom-0 left-0 h-[2px] w-full', toast.type === 'error' ? 'bg-red-500/70' : 'bg-emerald-500/70')} style={{ animationDuration: `${TOAST_MS}ms` }} />
           </div>
-          <i className={cn('toast-bar absolute bottom-0 left-0 h-[3px] w-full', toast.type === 'error' ? 'bg-red-500' : 'bg-ls-accent')} style={{ animationDuration: `${TOAST_MS}ms` }} />
         </div>
       )}
     </div>

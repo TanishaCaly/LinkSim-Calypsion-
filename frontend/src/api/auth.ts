@@ -6,18 +6,36 @@ export interface LoginResponse {
   user_id: number
 }
 
+export interface MessageResponse {
+  status: string
+  message: string
+}
+
 export const authApi = {
-  login: (username: string, password: string) =>
-    api.post<LoginResponse>('/auth/login', { username, password }).then((r) => {
+  // Email is the primary login, but a username also works — sent as identifier.
+  login: (identifier: string, password: string) =>
+    api.post<LoginResponse>('/auth/login', { identifier, password }).then((r) => {
       setToken(r.data.token)
       return r.data
     }),
 
-  signup: (username: string, password: string, email?: string) =>
-    api.post<LoginResponse>('/auth/signup', { username, password, email: email || null }).then((r) => {
-      setToken(r.data.token)
-      return r.data
-    }),
+  // Signup no longer logs the user in — the account must verify its email
+  // first (see the verify-email flow below). Username is optional. Returns a
+  // confirmation message.
+  signup: (email: string, password: string, username?: string) =>
+    api.post<MessageResponse>('/auth/signup', { email, password, username: username || null }).then((r) => r.data),
+
+  verifyEmail: (token: string) =>
+    api.post<MessageResponse>('/auth/verify-email', { token }).then((r) => r.data),
+
+  resendVerification: (identifier: string) =>
+    api.post<MessageResponse>('/auth/resend-verification', { identifier }).then((r) => r.data),
+
+  forgotPassword: (email: string) =>
+    api.post<MessageResponse>('/auth/forgot-password', { email }).then((r) => r.data),
+
+  resetPassword: (token: string, password: string) =>
+    api.post<MessageResponse>('/auth/reset-password', { token, password }).then((r) => r.data),
 
   // Tester build only (the server answers 404 in development): sign in
   // without the login screen.

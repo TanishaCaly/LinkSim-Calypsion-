@@ -246,7 +246,7 @@ export default function JobReplay({ completionLog, releaseTimes, finishTimes, as
   // Absent on runs made before Dismantles made pieces.
   dismantles?: Record<string, DismantleRecord>
   targets: ReplayTarget[]
-  // Product (variant) -> its colour, from the Start's MU table.
+  // Product (variant) -> its colour, from the Start's FE table.
   variantColors?: Record<string, string>
   // How long the run was set to simulate, in minutes; the replay bar shows it as "Run for".
   runMinutes?: number

@@ -1,14 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { authApi } from '@/api/auth'
-import { licenseQuery } from '@/api/license'
 import AuthShell from '@/components/auth/AuthShell'
 
 const MIN_PASSWORD = 8
 
 export default function Signup() {
-  const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -16,9 +13,11 @@ export default function Signup() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [show, setShow] = useState(false)
-
-  // Web version: a new account has no license yet, so go straight to entering the key.
-  const { data: license } = useQuery(licenseQuery())
+  // Set once the account is created — signup no longer logs in; the user must
+  // verify their email first, so we show a "check your inbox" confirmation.
+  const [sent, setSent] = useState<string | null>(null)
+  const [resending, setResending] = useState(false)
+  const [resent, setResent] = useState<string | null>(null)
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -33,8 +32,8 @@ export default function Signup() {
     }
     setLoading(true)
     try {
-      await authApi.signup(username, password, email.trim())
-      navigate(license?.mode === 'user' ? '/license' : '/canvas', { replace: true })
+      const r = await authApi.signup(email.trim(), password, username.trim() || undefined)
+      setSent(r.message)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Signup failed')
     } finally {
@@ -42,18 +41,48 @@ export default function Signup() {
     }
   }
 
-  const ready = username && password && confirmPassword
+  async function handleResend() {
+    setResending(true)
+    setResent(null)
+    try {
+      const r = await authApi.resendVerification(email.trim() || username)
+      setResent(r.message)
+    } catch (err) {
+      setResent(err instanceof Error ? err.message : 'Could not resend.')
+    } finally {
+      setResending(false)
+    }
+  }
+
+  // Email is required; username is optional now.
+  const ready = email && password && confirmPassword
+
+  if (sent) {
+    return (
+      <AuthShell eyebrow="Almost there" title="Check your inbox" sub={`We sent a verification link to ${email.trim()}.`}>
+        <div className="ok">{sent}</div>
+        <p className="sub">Click the link in that email to activate your account, then sign in.</p>
+        {resent && <div className="note" style={{ marginTop: 16 }}>{resent}</div>}
+        <button type="button" className="ghost" disabled={resending} onClick={handleResend}>
+          {resending ? 'Resending…' : 'Resend verification email'}
+        </button>
+        <p className="alt">
+          <Link to="/login">Go to sign in</Link>
+        </p>
+      </AuthShell>
+    )
+  }
 
   return (
     <AuthShell eyebrow="Get started" title="Create your account" sub="Build and run your first line in minutes.">
       <form onSubmit={handleSubmit}>
         <div className="field">
-          <label htmlFor="username">Username</label>
-          <input id="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" placeholder="Choose a username" />
+          <label htmlFor="email">Email</label>
+          <input id="email" type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@company.com" />
         </div>
         <div className="field">
-          <label htmlFor="email">Email <span style={{ fontWeight: 400, color: 'var(--mute)' }}>(optional)</span></label>
-          <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@company.com" />
+          <label htmlFor="username">Username <span style={{ fontWeight: 400, color: 'var(--mute)' }}>(optional)</span></label>
+          <input id="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" placeholder="Shown in the app (defaults to your email name)" />
         </div>
         <div className="field">
           <label htmlFor="password">Password</label>

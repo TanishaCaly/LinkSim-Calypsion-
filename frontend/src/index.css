@@ -485,8 +485,8 @@ h1, h2, h3 {
 /* No React Flow badge in the corner of the canvas */
 .react-flow__attribution { display: none !important; }
 
-/* Notification: slides in, then a thin bar counts down the 3 s */
-.toast{animation:toast-in .25s ease-out}
+/* Notification: slides down and fades in, then a thin bar counts down the 3 s */
+.toast{animation:toast-in .22s ease-out}
 .toast-bar{transform-origin:left;animation:toast-bar linear forwards}
-@keyframes toast-in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+@keyframes toast-in{from{transform:translateY(-10px);opacity:0}to{transform:none;opacity:1}}
 @keyframes toast-bar{from{transform:scaleX(1)}to{transform:scaleX(0)}}

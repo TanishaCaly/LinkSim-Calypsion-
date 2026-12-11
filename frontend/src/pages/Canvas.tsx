@@ -29,7 +29,7 @@ import Scene from '@/canvas3d/Scene'
 import { buildScene3D } from '@/canvas3d/layout'
 import { stressLine } from '@/canvas3d/devStress'
 import { inferStationType } from '@/lib/stationTypes'
-import type { StationNodeData, ScenarioCreate, StationConfig, MuRow, AssemblyConfig, AssemblyTableKind, AssemblyTableRow, DismantleConfig, DismantleRow, CanvasLayout, CanvasLayoutBox, WorkerStat, StationStateStat, BufferStateStat, PartsFlow, Scenario } from '@/types'
+import type { StationNodeData, ScenarioCreate, StationConfig, FeRow, AssemblyConfig, AssemblyTableKind, AssemblyTableRow, DismantleConfig, DismantleRow, CanvasLayout, CanvasLayoutBox, WorkerStat, StationStateStat, BufferStateStat, PartsFlow, Scenario } from '@/types'
 import { defaultVariantColor, unusedVariantColor, jobPrefix } from '@/lib/variantColors'
 
 // ─── Detailed Object Palette icons ───────────────────────────────────────────
@@ -768,13 +768,13 @@ function PropertyEditor({
   onSaveStation: () => void
   onAddParallel: (id: string) => void
   onOpenMuTable: (id: string) => void
-  // Start only: its products (MU table), for its Exit Controller.
+  // Start only: its products (FE table), for its Exit Controller.
   startProducts: string[]
-  // A Start: every product in the MU table (all Starts) — its Job colour list.
+  // A Start: every product in the FE table (all Starts) — its Job colour list.
   allStartProducts: string[]
   // Each product's job colour, and a change of it (Start only).
   productColors: Record<string, string>
-  onProductColor: (id: string, mu: string, color: string) => void
+  onProductColor: (id: string, fe: string, color: string) => void
   // The scenario's products, for Route by product.
   products: string[]
   onAddWorkplace: (id: string) => void
@@ -1160,32 +1160,32 @@ function PropertyEditor({
           )
         })()}
 
-        {/* Start: its MU table (the products it creates) — also opens on a
+        {/* Start: its FE table (the products it creates) — also opens on a
             click on the Start box itself. */}
         {nodeType === 'Source' && (
           <div>
             <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5">
-              MU
+              FE
             </label>
             <button
               onClick={() => onOpenMuTable(node.id)}
               className="w-full flex items-center justify-center gap-1.5 py-1.5 text-[11px] font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-100 transition-colors"
             >
-              Open MU table{node.data.muTable ? ` (${node.data.muTable.length})` : ''}
+              Open FE table{node.data.feTable ? ` (${node.data.feTable.length})` : ''}
             </button>
             {allStartProducts.length > 0 && (
               <div className="mt-2.5 space-y-1.5">
                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Job colour</p>
-                {allStartProducts.map((mu) => (
-                  <label key={mu} className="flex items-center gap-2 text-xs text-gray-700">
+                {allStartProducts.map((fe) => (
+                  <label key={fe} className="flex items-center gap-2 text-xs text-gray-700">
                     <input
                       type="color"
-                      value={productColors[mu] || '#3b82f6'}
-                      onChange={(e) => onProductColor(node.id, mu, e.target.value)}
-                      title={`Colour of ${mu}'s jobs`}
+                      value={productColors[fe] || '#3b82f6'}
+                      onChange={(e) => onProductColor(node.id, fe, e.target.value)}
+                      title={`Colour of ${fe}'s jobs`}
                       className="h-6 w-8 cursor-pointer rounded-md border border-gray-200 bg-gray-50 p-0.5"
                     />
-                    <span className="truncate">{mu}</span>
+                    <span className="truncate">{fe}</span>
                   </label>
                 ))}
               </div>
@@ -1199,19 +1199,19 @@ function PropertyEditor({
             run in the simulation; Percentage is UI only for now. */}
         {nodeType === 'Source' && startProducts.length > 1 && (() => {
           // Nothing chosen = Cyclic (saved as Cyclic too).
-          const muStrategy = node.data.muStrategy ?? 'cyclic'
-          const muPriorities = startProducts.map((p, i) => node.data.muPriorities?.[p] ?? i + 1)
-          const muPrioritiesValid = exitPrioritiesAreValid(muPriorities)
-          const muPercentages = node.data.muPercentages ?? {}
-          const muPercentTotal = startProducts.reduce((sum, p) => sum + (muPercentages[p] ?? 0), 0)
+          const feStrategy = node.data.feStrategy ?? 'cyclic'
+          const fePriorities = startProducts.map((p, i) => node.data.fePriorities?.[p] ?? i + 1)
+          const fePrioritiesValid = exitPrioritiesAreValid(fePriorities)
+          const fePercentages = node.data.fePercentages ?? {}
+          const fePercentTotal = startProducts.reduce((sum, p) => sum + (fePercentages[p] ?? 0), 0)
           return (
             <div>
               <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5">
                 Exit Controller ({startProducts.length} products)
               </label>
               <select
-                value={muStrategy}
-                onChange={(e) => onChange(node.id, { muStrategy: e.target.value as StationNodeData['muStrategy'] })}
+                value={feStrategy}
+                onChange={(e) => onChange(node.id, { feStrategy: e.target.value as StationNodeData['feStrategy'] })}
                 className="h-8 w-full text-sm rounded-lg border border-gray-200 bg-gray-50 focus:bg-white px-2"
               >
                 <option value="cyclic">Cyclic</option>
@@ -1220,24 +1220,24 @@ function PropertyEditor({
                 <option value="percentage">Percentage</option>
               </select>
 
-              {muStrategy === 'cyclic' && (
-                <p className="text-[10px] text-gray-400 mt-1.5">Releases each product's jobs in MU table order: all of {startProducts[0]}, then all of {startProducts[1]}, …</p>
+              {feStrategy === 'cyclic' && (
+                <p className="text-[10px] text-gray-400 mt-1.5">Releases each product's jobs in FE table order: all of {startProducts[0]}, then all of {startProducts[1]}, …</p>
               )}
-              {muStrategy === 'random' && (
+              {feStrategy === 'random' && (
                 <p className="text-[10px] text-gray-400 mt-1.5">Releases the products in a random order — each product's jobs still all together.</p>
               )}
 
-              {muStrategy === 'successor' && (
+              {feStrategy === 'successor' && (
                 <div className="mt-2 space-y-1.5">
                   <label className="text-[10px] text-gray-400 block">Priority (1 = released first)</label>
                   {startProducts.map((p, i) => (
                     <div key={p} className="flex items-center gap-2">
                       <span className="text-xs text-gray-600 flex-1 truncate">{p}</span>
                       <NumericField
-                        value={muPriorities[i]}
+                        value={fePriorities[i]}
                         onCommit={(n) => onChange(node.id, {
-                          muPriorities: {
-                            ...Object.fromEntries(startProducts.map((q, j) => [q, muPriorities[j]])),
+                          fePriorities: {
+                            ...Object.fromEntries(startProducts.map((q, j) => [q, fePriorities[j]])),
                             [p]: n,
                           },
                         })}
@@ -1245,7 +1245,7 @@ function PropertyEditor({
                       />
                     </div>
                   ))}
-                  {!muPrioritiesValid && (
+                  {!fePrioritiesValid && (
                     <p className="text-[10px] text-amber-600">
                       Use each number from 1 to {startProducts.length} once.
                     </p>
@@ -1253,23 +1253,23 @@ function PropertyEditor({
                 </div>
               )}
 
-              {muStrategy === 'percentage' && (
+              {feStrategy === 'percentage' && (
                 <div className="mt-2 space-y-1.5">
                   {startProducts.map((p) => (
                     <div key={p} className="flex items-center gap-2">
                       <span className="text-xs text-gray-600 flex-1 truncate">{p}</span>
                       <div className="relative w-20">
                         <NumericField
-                          value={muPercentages[p] ?? 0}
-                          onCommit={(n) => onChange(node.id, { muPercentages: { ...muPercentages, [p]: n } })}
+                          value={fePercentages[p] ?? 0}
+                          onCommit={(n) => onChange(node.id, { fePercentages: { ...fePercentages, [p]: n } })}
                           className="h-8 text-sm rounded-lg border-gray-200 bg-gray-50 focus:bg-white pr-6 [&::-webkit-inner-spin-button]:hidden [&::-webkit-outer-spin-button]:hidden"
                         />
                         <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">%</span>
                       </div>
                     </div>
                   ))}
-                  <p className={`text-[10px] ${muPercentTotal === 100 ? 'text-gray-400' : 'text-amber-600'}`}>
-                    Total: {muPercentTotal}%{muPercentTotal !== 100 && ' — should add up to 100%'}
+                  <p className={`text-[10px] ${fePercentTotal === 100 ? 'text-gray-400' : 'text-amber-600'}`}>
+                    Total: {fePercentTotal}%{fePercentTotal !== 100 && ' — should add up to 100%'}
                   </p>
                 </div>
               )}
@@ -2213,7 +2213,7 @@ function PropertyEditor({
           }
           if (isStart) {
             // Every Start shows all products, as delivered by all Starts
-            // (one MU table for every Start).
+            // (one FE table for every Start).
             Object.values(partsFlow.delivered).forEach((c) => add(c))
           } else {
             // Each line in: the parts whose route is a product of that line
@@ -3243,7 +3243,7 @@ function wholeScenarioGraph(
 const CANVAS_STATION_KEYS = [
   'capacity', 'shifts_per_day', 'operator_per_station', 'Station Type', 'Parallel Group',
   // Start's Exit Controller (restored onto the Start box when it loads).
-  'MU Strategy', 'MU Priorities', 'MU Percentages',
+  'FE Strategy', 'FE Priorities', 'FE Percentages',
   'Conveyor Speed', 'Conveyor Length', 'Conveyor Width', 'Conveyor Height', 'Conveyor Capacity',
   'Conveyor Sensor Length', 'Conveyor Sensor Position',
   'Exit Strategy', 'Exit Percentages', 'Exit Priorities', 'Route By Product', 'Product Routes',
@@ -3362,14 +3362,14 @@ function ConveyorSensorDialog({ conveyorName, conveyorLength, initial, onApply, 
   )
 }
 
-// A row of the MU table pop-up: a MuRow plus where it came from — `orig` is
+// A row of the FE table pop-up: a FeRow plus where it came from — `orig` is
 // the product's name when the pop-up opened (undefined for a row added here),
 // `copyFrom` the existing product whose route a new row copies.
-interface MuDialogRow extends MuRow {
+interface FeDialogRow extends FeRow {
   orig?: string
   copyFrom?: string
   // The Start that releases it (its station name); one Start's products are
-  // kept in that Start's own MU table.
+  // kept in that Start's own FE table.
   start?: string
 }
 
@@ -3378,25 +3378,25 @@ interface MuDialogRow extends MuRow {
 // other fields. UI only for now: saved with the scenario, not read by the
 // simulation.
 const DEFAULT_ASSEMBLY: AssemblyConfig = {
-  table: 'none', mainMuFromPredecessor: 1, mainMuDefault: true,
-  mode: 'delete_mus', exitingMu: 'main_mu',
-  predecessorRows: [], muTypeRows: [],
+  table: 'none', mainFeFromPredecessor: 1, mainFeDefault: true,
+  mode: 'delete_fes', exitingFe: 'main_fe',
+  predecessorRows: [], feTypeRows: [],
 }
 
 const ASSEMBLY_TABLE_KINDS: { value: AssemblyTableKind; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'predecessors', label: 'Predecessors' },
-  { value: 'mu_types', label: 'Flow Entity(FE)' },
+  { value: 'fe_types', label: 'Flow Entity(FE)' },
 ]
 
 // A box's assembly settings with every field set. A type no longer offered
-// (Depends on / Fill-up Main MU) reads as None; Default is ticked when the
+// (Depends on / Fill-up Main FE) reads as None; Default is ticked when the
 // main part is predecessor 1.
 function assemblySettings(saved?: AssemblyConfig): AssemblyConfig {
   const a = { ...DEFAULT_ASSEMBLY, ...saved }
   return {
     ...a,
-    mainMuDefault: saved?.mainMuDefault ?? a.mainMuFromPredecessor === 1,
+    mainFeDefault: saved?.mainFeDefault ?? a.mainFeFromPredecessor === 1,
     table: ASSEMBLY_TABLE_KINDS.some((k) => k.value === a.table) ? a.table : 'none',
   }
 }
@@ -3458,7 +3458,7 @@ function needsProblem(assembly: AssemblyConfig, incoming: string[]): string | un
   const numbers = typedNumbers(assembly, incoming)
   const nos = incoming.map((from) => numbers[from])
   const amounts = incoming.map((from) => assembly.needs?.find((x) => x.from === from)?.amount ?? 1)
-  const mainNo = assembly.mainMuDefault ? 1 : assembly.mainMuFromPredecessor
+  const mainNo = assembly.mainFeDefault ? 1 : assembly.mainFeFromPredecessor
   const lines = incoming.length
   return nos.some((n) => !whole(n, 1)) ? 'No. must be a whole number, 1 or more.'
     : nos.some((n) => n > lines) ? `No. can't be more than ${lines} — only ${lines} line${lines === 1 ? '' : 's'} come in.`
@@ -3475,16 +3475,16 @@ function needsProblem(assembly: AssemblyConfig, incoming: string[]): string | un
 // - With exactly 2 lines, Attach all parts can't go on as the Main FE.
 // - Delete entity keeps only the main part, so nothing is joined to make a New FE.
 function assemblyProblem(assembly: AssemblyConfig, incomingLines: number): string | undefined {
-  const mainLine = assembly.mainMuDefault ? 1 : assembly.mainMuFromPredecessor
+  const mainLine = assembly.mainFeDefault ? 1 : assembly.mainFeFromPredecessor
   if (assembly.table !== 'predecessors' && incomingLines > 0 && mainLine > incomingLines) {
     return `Main FE from predecessor is ${mainLine}, but only ${incomingLines} line${incomingLines === 1 ? '' : 's'} come into this Assembly.`
   }
   // With exactly 2 lines, attached parts can't go on as the Main FE (any type).
-  if (incomingLines === 2 && assembly.mode === 'attach_mus' && assembly.exitingMu === 'main_mu') {
+  if (incomingLines === 2 && assembly.mode === 'attach_fes' && assembly.exitingFe === 'main_fe') {
     return 'With 2 lines, Attach all parts needs a New FE — or choose Delete entity.'
   }
-  if (assembly.exitingMu !== 'new_fe') return undefined
-  if (assembly.mode === 'delete_mus') return 'Delete entity keeps only the main part — a New FE needs Attach all parts (or choose Main FE).'
+  if (assembly.exitingFe !== 'new_fe') return undefined
+  if (assembly.mode === 'delete_fes') return 'Delete entity keeps only the main part — a New FE needs Attach all parts (or choose Main FE).'
   if (!(assembly.newFeName ?? '').trim()) return 'Give the New FE a name.'
   return undefined
 }
@@ -3501,17 +3501,17 @@ function AssemblyPanel({ assembly, products, incoming, lineProducts, onChange }:
   const set = (patch: Partial<AssemblyConfig>) => onChange({ ...assembly, ...patch })
   // Flow Entity(FE): its table (FE Name + Amount) is right here; Predecessors
   // has the Assembly needs table. Each keeps its own rows.
-  const hasRows = assembly.table === 'mu_types'
-  const rows = assembly.muTypeRows
-  const setRows = (next: AssemblyTableRow[]) => set({ muTypeRows: next })
+  const hasRows = assembly.table === 'fe_types'
+  const rows = assembly.feTypeRows
+  const setRows = (next: AssemblyTableRow[]) => set({ feTypeRows: next })
   const update = (i: number, patch: Partial<AssemblyTableRow>) => setRows(rows.map((r, ri) => (ri === i ? { ...r, ...patch } : r)))
   const whole = (n: number | null | undefined, min: number) => n != null && Number.isInteger(n) && n >= min
 
-  const mainMuValid = assembly.mainMuDefault || whole(assembly.mainMuFromPredecessor, 1)
-  const feNames = rows.map((r) => (r.mu ?? '').trim())
+  const mainFeValid = assembly.mainFeDefault || whole(assembly.mainFeFromPredecessor, 1)
+  const feNames = rows.map((r) => (r.fe ?? '').trim())
   // The main part (on line "Main FE from predecessor", in the order connected) is not
   // an FE to add — it's already the main part.
-  const mainLine = incoming[(assembly.mainMuDefault ? 1 : assembly.mainMuFromPredecessor) - 1]
+  const mainLine = incoming[(assembly.mainFeDefault ? 1 : assembly.mainFeFromPredecessor) - 1]
   const mainParts = mainLine ? lineProducts[mainLine] ?? [] : []
   const mainPicked = feNames.find((n) => mainParts.includes(n))
   const problem =
@@ -3545,7 +3545,7 @@ function AssemblyPanel({ assembly, products, incoming, lineProducts, onChange }:
         </div>
 
         {/* Assembly needs: every line coming in — its No. (you set it; Main
-            MU from predecessor points at one) and how many of its parts make
+            FE from predecessor points at one) and how many of its parts make
             one assembly. The Assembly holds that many of each while it
             waits for the rest. Applied as you type, like the rest. Not for
             type None: it takes 1 part from each line (numbered in the order connected). */}
@@ -3565,7 +3565,7 @@ function AssemblyPanel({ assembly, products, incoming, lineProducts, onChange }:
               return { from: f, ...(no !== undefined ? { no } : {}), amount: p.amount ?? s?.amount ?? 1 }
             }),
           })
-          const mainNo = assembly.mainMuDefault ? 1 : assembly.mainMuFromPredecessor
+          const mainNo = assembly.mainFeDefault ? 1 : assembly.mainFeFromPredecessor
           const needProblem = needsProblem(assembly, incoming)
           // Every line, with its amount; the main line (Main FE from
           // predecessor) is the one whose route the output follows.
@@ -3632,12 +3632,12 @@ function AssemblyPanel({ assembly, products, incoming, lineProducts, onChange }:
                   <label className="block">
                     <span className="text-[10px] text-gray-500 block mb-0.5">FE Name</span>
                     <select
-                      value={r.mu ?? ''}
-                      onChange={(e) => update(i, { mu: e.target.value })}
+                      value={r.fe ?? ''}
+                      onChange={(e) => update(i, { fe: e.target.value })}
                       className="h-8 w-full text-sm text-gray-900 rounded-lg border border-gray-300 bg-white px-2 shadow-sm"
                     >
                       <option value="">Choose…</option>
-                      {Array.from(new Set([...products.filter((p) => !mainParts.includes(p)), ...(r.mu ? [r.mu] : [])])).map((p) => (
+                      {Array.from(new Set([...products.filter((p) => !mainParts.includes(p)), ...(r.fe ? [r.fe] : [])])).map((p) => (
                         <option key={p} value={p}>{p}</option>
                       ))}
                     </select>
@@ -3665,7 +3665,7 @@ function AssemblyPanel({ assembly, products, incoming, lineProducts, onChange }:
             </div>
             <button
               type="button"
-              onClick={() => setRows([...rows, { mu: '', amount: 1 }])}
+              onClick={() => setRows([...rows, { fe: '', amount: 1 }])}
               className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700"
             >
               <Plus className="h-3.5 w-3.5" /> Add row
@@ -3680,33 +3680,33 @@ function AssemblyPanel({ assembly, products, incoming, lineProducts, onChange }:
           <div className="flex items-center justify-between gap-2">
             <div className="w-14 shrink-0">
               <NumericField
-                value={assembly.mainMuDefault ? 1 : assembly.mainMuFromPredecessor}
-                disabled={assembly.mainMuDefault}
-                onCommit={(n) => set({ mainMuFromPredecessor: n })}
+                value={assembly.mainFeDefault ? 1 : assembly.mainFeFromPredecessor}
+                disabled={assembly.mainFeDefault}
+                onCommit={(n) => set({ mainFeFromPredecessor: n })}
                 className={`${field} w-full px-1 text-center disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100`}
               />
             </div>
             <button
               type="button"
               role="switch"
-              aria-checked={!!assembly.mainMuDefault}
-              onClick={() => set(assembly.mainMuDefault ? { mainMuDefault: false } : { mainMuDefault: true, mainMuFromPredecessor: 1 })}
+              aria-checked={!!assembly.mainFeDefault}
+              onClick={() => set(assembly.mainFeDefault ? { mainFeDefault: false } : { mainFeDefault: true, mainFeFromPredecessor: 1 })}
               className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-gray-600"
             >
-              <span className={`relative inline-flex h-4 w-7 shrink-0 rounded-full transition-colors ${assembly.mainMuDefault ? 'bg-blue-600' : 'bg-gray-300'}`}>
-                <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform ${assembly.mainMuDefault ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
+              <span className={`relative inline-flex h-4 w-7 shrink-0 rounded-full transition-colors ${assembly.mainFeDefault ? 'bg-blue-600' : 'bg-gray-300'}`}>
+                <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform ${assembly.mainFeDefault ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
               </span>
               Default
             </button>
           </div>
-          {!mainMuValid && (
+          {!mainFeValid && (
             <p className="text-[10px] text-amber-600 mt-1">Must be a whole number, 1 or more.</p>
           )}
         </div>
 
         {/* Assembly mode: the parts are deleted, or all attached to the main part. */}
         <div className="flex flex-col rounded-lg border border-gray-200 overflow-hidden divide-y divide-gray-200">
-          {([['delete_mus', 'Delete entity'], ['attach_mus', 'Attach all parts']] as const).map(([value, text]) => (
+          {([['delete_fes', 'Delete entity'], ['attach_fes', 'Attach all parts']] as const).map(([value, text]) => (
             <button
               key={value}
               type="button"
@@ -3724,11 +3724,11 @@ function AssemblyPanel({ assembly, products, incoming, lineProducts, onChange }:
             from the attached parts, continues. */}
         <div>
           <label className={heading}>Assembled FE</label>
-          <select value={assembly.exitingMu} onChange={(e) => set({ exitingMu: e.target.value as AssemblyConfig['exitingMu'] })} className={select}>
-            <option value="main_mu">Main FE</option>
+          <select value={assembly.exitingFe} onChange={(e) => set({ exitingFe: e.target.value as AssemblyConfig['exitingFe'] })} className={select}>
+            <option value="main_fe">Main FE</option>
             <option value="new_fe">New FE</option>
           </select>
-          {assembly.exitingMu === 'new_fe' && (
+          {assembly.exitingFe === 'new_fe' && (
             <div className="mt-2">
               <label className={small}>New FE name</label>
               <Input
@@ -3795,7 +3795,7 @@ function loadScenarioGraph(
     for (const r of stepResourceOptions(st.resource)) shownTime[r] = st.duration
   }
   // The Start isn't a route step, so it is drawn fresh — give it back its
-  // saved MU table and Exit Controller.
+  // saved FE table and Exit Controller.
   const nodes = drawnNodes.map((drawn) => {
     const time = shownTime[drawn.data.savedName ?? drawn.data.label]
     const n = time !== undefined ? { ...drawn, data: { ...drawn.data, processTime: time } } : drawn
@@ -3806,10 +3806,10 @@ function loadScenarioGraph(
       ...n,
       data: {
         ...n.data,
-        ...(cfg['MU Table'] ? { muTable: cfg['MU Table'] } : {}),
-        ...(cfg['MU Strategy'] ? { muStrategy: cfg['MU Strategy'] } : {}),
-        ...(cfg['MU Priorities'] ? { muPriorities: cfg['MU Priorities'] } : {}),
-        ...(cfg['MU Percentages'] ? { muPercentages: cfg['MU Percentages'] } : {}),
+        ...(cfg['FE Table'] ? { feTable: cfg['FE Table'] } : {}),
+        ...(cfg['FE Strategy'] ? { feStrategy: cfg['FE Strategy'] } : {}),
+        ...(cfg['FE Priorities'] ? { fePriorities: cfg['FE Priorities'] } : {}),
+        ...(cfg['FE Percentages'] ? { fePercentages: cfg['FE Percentages'] } : {}),
       },
     }
   })
@@ -4059,34 +4059,34 @@ function RoutesPanel({ products, stations, colors, initial, problemsOf, onApply,
   )
 }
 
-// Start's MU table (Tecnomatix style): one row per product the Start
-// creates — MU (the product), Number (how many), Name (a display name),
+// Start's FE table (Tecnomatix style): one row per product the Start
+// creates — FE (the product), Number (how many), Name (a display name),
 // Interval (minutes between its jobs), Colour (its jobs on the Canvas).
 // Apply saves it to the scenario at
 // once (see applyMuTable): a new row copies an existing product's route, a
-// deleted row (after a confirmation) takes its route with it, a renamed MU
+// deleted row (after a confirmation) takes its route with it, a renamed FE
 // renames the product everywhere.
 function MuTableDialog({ startName, starts, initial, onApply, onClose }: {
   startName: string
   // Every Start on the Canvas (station names); the first is the one a new
   // row is released from when opened from it.
   starts: string[]
-  initial: MuDialogRow[]
-  onApply: (rows: MuDialogRow[]) => Promise<void> | void
+  initial: FeDialogRow[]
+  onApply: (rows: FeDialogRow[]) => Promise<void> | void
   onClose: () => void
 }) {
-  const [rows, setRows] = useState<MuDialogRow[]>(initial)
+  const [rows, setRows] = useState<FeDialogRow[]>(initial)
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
-  const update = (i: number, patch: Partial<MuDialogRow>) =>
+  const update = (i: number, patch: Partial<FeDialogRow>) =>
     setRows((rs) => rs.map((r, ri) => (ri === i ? { ...r, ...patch } : r)))
   // Products a new row can copy its route from — as named in the table now.
   const existing = rows.filter((r) => r.orig !== undefined)
 
-  const names = rows.map((r) => r.mu.trim())
+  const names = rows.map((r) => r.fe.trim())
   const problem =
-    names.some((n) => !n) ? 'Every row needs an MU (product) name.'
-      : new Set(names).size !== names.length ? 'Two rows have the same MU — each product needs its own name.'
+    names.some((n) => !n) ? 'Every row needs an FE (product) name.'
+      : new Set(names).size !== names.length ? 'Two rows have the same FE — each product needs its own name.'
         : rows.some((r) => !Number.isInteger(r.number) || r.number < 0) ? 'Number must be a whole number, 0 or more.'
           : rows.some((r) => r.interval != null && (!Number.isFinite(r.interval) || r.interval < 0)) ? 'Interval must be 0 or more (empty = all jobs at once).'
             // Only when there is a product to copy from (a new canvas has none).
@@ -4100,7 +4100,7 @@ function MuTableDialog({ startName, starts, initial, onApply, onClose }: {
   const apply = async () => {
     setSaving(true)
     try {
-      await onApply(rows.map((r) => ({ ...r, mu: r.mu.trim(), name: r.name.trim() })))
+      await onApply(rows.map((r) => ({ ...r, fe: r.fe.trim(), name: r.name.trim() })))
       onClose()
     } catch {
       // Not saved (the error was already shown) — stay open to retry.
@@ -4121,7 +4121,7 @@ function MuTableDialog({ startName, starts, initial, onApply, onClose }: {
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gradient-to-r from-blue-50 to-indigo-50">
           <div>
-            <h2 className="text-sm font-bold text-gray-900">MU</h2>
+            <h2 className="text-sm font-bold text-gray-900">FE</h2>
             <p className="text-xs text-gray-400 mt-0.5">{startName}</p>
           </div>
           <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
@@ -4146,7 +4146,7 @@ function MuTableDialog({ startName, starts, initial, onApply, onClose }: {
               </tr>
               <tr className="bg-blue-50/60 text-gray-700 border-b border-gray-200">
                 <th className={`${head} text-gray-400`}>string</th>
-                <th className={head}>MU</th>
+                <th className={head}>FE</th>
                 <th className={head}>Number</th>
                 <th className={head}>Name</th>
                 <th className={head}>Interval (min)</th>
@@ -4161,8 +4161,8 @@ function MuTableDialog({ startName, starts, initial, onApply, onClose }: {
                   <td className="px-2 py-2.5 text-xs font-semibold text-gray-400">{i + 1}</td>
                   <td className="px-2 py-1">
                     <Input
-                      value={r.mu}
-                      onChange={(e) => update(i, { mu: e.target.value })}
+                      value={r.fe}
+                      onChange={(e) => update(i, { fe: e.target.value })}
                       placeholder="Product"
                       className={cellInput}
                     />
@@ -4175,7 +4175,7 @@ function MuTableDialog({ startName, starts, initial, onApply, onClose }: {
                       >
                         <option value="">Copy route from…</option>
                         {existing.map((x) => (
-                          <option key={x.orig} value={x.orig}>Copy route from {x.mu.trim() || x.orig}</option>
+                          <option key={x.orig} value={x.orig}>Copy route from {x.fe.trim() || x.orig}</option>
                         ))}
                       </select>
                     )}
@@ -4252,7 +4252,7 @@ function MuTableDialog({ startName, starts, initial, onApply, onClose }: {
           </table>
           <button
             onClick={() => setRows((rs) => [...rs, {
-              mu: '', number: 0, name: '', interval: null, copyFrom: rs.find((x) => x.orig !== undefined)?.orig,
+              fe: '', number: 0, name: '', interval: null, copyFrom: rs.find((x) => x.orig !== undefined)?.orig,
               color: unusedVariantColor(rs.map((x) => x.color ?? ''), rs.length),
               // Released from the Start the table was opened from.
               start: startName,
@@ -4266,7 +4266,7 @@ function MuTableDialog({ startName, starts, initial, onApply, onClose }: {
           )}
           {sameColor && sameColorAs && (
             <p className="text-[10px] text-amber-600 mt-2">
-              {sameColorAs.mu || 'A row'} and {sameColor.mu || 'another row'} have the same colour — their jobs will look alike.
+              {sameColorAs.fe || 'A row'} and {sameColor.fe || 'another row'} have the same colour — their jobs will look alike.
             </p>
           )}
         </div>
@@ -4620,8 +4620,8 @@ export default function Canvas() {
   const canvasDirty = savedSignature === null ? nodes.length > 0 : savedSignature !== canvasSignature
   // Bumped to make Build reload the selected product's line.
   const [reloadTick, setReloadTick] = useState(0)
-  // The Start box whose MU table pop-up is open.
-  const [muDialogNodeId, setMuDialogNodeId] = useState<string | null>(null)
+  // The Start box whose FE table pop-up is open.
+  const [feDialogNodeId, setFeDialogNodeId] = useState<string | null>(null)
   // Product to open once the "unsaved changes" question is answered.
   const [switchTarget, setSwitchTarget] = useState<string | null>(null)
   // Worker/Worker Controller/Workplace wiring is a data relationship, not a
@@ -4889,9 +4889,9 @@ export default function Canvas() {
       machine: suffix ? Number(suffix[1]) : 1,
       isSource: inferStationType(n.data.label, n.data.stationType) === 'Source',
       isDrain: inferStationType(n.data.label, n.data.stationType) === 'Drain',
-      // A Start: the products it releases (its own MU table).
+      // A Start: the products it releases (its own FE table).
       products: inferStationType(n.data.label, n.data.stationType) === 'Source'
-        ? (n.data.muTable ?? activeScenario?.stations_data?.[stationKey(n)]?.['MU Table'] ?? []).map((r) => jobPrefix(r.mu))
+        ? (n.data.feTable ?? activeScenario?.stations_data?.[stationKey(n)]?.['FE Table'] ?? []).map((r) => jobPrefix(r.fe))
         : undefined,
     }
   }), [nodes, activeScenario])
@@ -5491,15 +5491,15 @@ export default function Canvas() {
           capacity: capacityCount[base], shifts_per_day: n.data.shiftsPerDay ?? [1],
           operator_per_station: n.data.operators,
           ...(n.data.parallelGroup ? { 'Parallel Group': n.data.parallelGroup } : {}),
-          ...(n.data.muTable ? { 'MU Table': n.data.muTable } : {}),
+          ...(n.data.feTable ? { 'FE Table': n.data.feTable } : {}),
           // A Start saved from now on releases its products batch by batch:
           // Cyclic unless another order was chosen. (A scenario never saved
           // since keeps its old arrivals — the engine only orders a Start
-          // that has an MU Strategy.)
+          // that has an FE Strategy.)
           ...(inferStationType(n.data.label, n.data.stationType) === 'Source'
-            ? { 'MU Strategy': n.data.muStrategy ?? 'cyclic' } : {}),
-          ...(n.data.muPriorities ? { 'MU Priorities': n.data.muPriorities } : {}),
-          ...(n.data.muPercentages ? { 'MU Percentages': n.data.muPercentages } : {}),
+            ? { 'FE Strategy': n.data.feStrategy ?? 'cyclic' } : {}),
+          ...(n.data.fePriorities ? { 'FE Priorities': n.data.fePriorities } : {}),
+          ...(n.data.fePercentages ? { 'FE Percentages': n.data.fePercentages } : {}),
           ...(n.data.stationType !== undefined ? { 'Station Type': n.data.stationType } : {}),
           ...(n.data.conveyorSpeed !== undefined ? { 'Conveyor Speed': n.data.conveyorSpeed } : {}),
           ...(n.data.conveyorLength !== undefined ? { 'Conveyor Length': n.data.conveyorLength } : {}),
@@ -5707,7 +5707,7 @@ export default function Canvas() {
         boxIdOf[n.id] = id
       }
       const nodeOf = new Map(nodes.map((n) => [n.id, n]))
-      // A first save with MU tables filled in on the Starts: their products,
+      // A first save with FE tables filled in on the Starts: their products,
       // each with its Number and Interval, its route along the lines from the
       // Start that releases it (not one default product of 200).
       const firstSavePlan = (() => {
@@ -5719,7 +5719,7 @@ export default function Canvas() {
         const intervals: Record<string, number> = {}
         const linesOf: Record<string, string[]> = {}
         for (const start of nodes.filter(isStart)) {
-          const rows = (start.data.muTable ?? []).filter((r) => r.mu.trim() && !(r.mu in flow))
+          const rows = (start.data.feTable ?? []).filter((r) => r.fe.trim() && !(r.fe in flow))
           if (rows.length === 0) continue
           const reached = new Set([start.id])
           const queue = [start.id]
@@ -5739,10 +5739,10 @@ export default function Canvas() {
             stepDuration,
           )
           for (const r of rows) {
-            flow[r.mu] = route
-            qty[r.mu] = r.number
-            if (r.interval != null && r.interval > 0) intervals[r.mu] = r.interval
-            for (const e of lines) (linesOf[e.id] ??= []).push(r.mu)
+            flow[r.fe] = route
+            qty[r.fe] = r.number
+            if (r.interval != null && r.interval > 0) intervals[r.fe] = r.interval
+            for (const e of lines) (linesOf[e.id] ??= []).push(r.fe)
           }
         }
         return Object.keys(flow).length > 0 ? { flow, qty, intervals, linesOf } : null
@@ -6066,30 +6066,30 @@ export default function Canvas() {
     setSelectedVariant(v)
     setReloadTick((t) => t + 1)
   }
-  // The MU table's rows: the scenario's own products (variants), with their
+  // The FE table's rows: the scenario's own products (variants), with their
   // quantity and interval; Name from the Start's saved table. Products keep
   // the saved table's order, then any others. A canvas not saved yet as a
   // scenario only has the table on its Start box.
-  // The MU table: the products of every Start together, each with the Start
-  // that releases it — the Start whose own MU table lists it (one listed
+  // The FE table: the products of every Start together, each with the Start
+  // that releases it — the Start whose own FE table lists it (one listed
   // nowhere: the first Start, as the simulation does too).
   const startBoxes = nodes.filter((n) => inferStationType(n.data.label, n.data.stationType) === 'Source')
-  const startTableOf = (startNode: Node<StationNodeData>): MuRow[] => startNode.data.muTable
-    ?? activeScenario?.stations_data?.[stationKey(startNode)]?.['MU Table'] ?? []
-  const muTableRows = (startNode: Node<StationNodeData>): MuDialogRow[] => {
+  const startTableOf = (startNode: Node<StationNodeData>): FeRow[] => startNode.data.feTable
+    ?? activeScenario?.stations_data?.[stationKey(startNode)]?.['FE Table'] ?? []
+  const feTableRows = (startNode: Node<StationNodeData>): FeDialogRow[] => {
     const starts = startBoxes.length > 0 ? startBoxes : [startNode]
     const listed = starts.flatMap((st) => startTableOf(st).map((r) => ({ row: r, start: stationKey(st) })))
-    const ownerOf = (v: string) => listed.find((x) => x.row.mu === v)
+    const ownerOf = (v: string) => listed.find((x) => x.row.fe === v)
     if (!activeScenario) {
       return listed.map(({ row, start }, i) => ({ ...row, start, color: row.color ?? defaultVariantColor(i) }))
     }
     const products = Array.from(new Set([
-      ...listed.map((x) => x.row.mu),
+      ...listed.map((x) => x.row.fe),
       ...Object.keys(activeScenario.processflow_data ?? {}),
       ...Object.keys(activeScenario.variant_quantities ?? {}),
     ])).filter((v) => v in (activeScenario.processflow_data ?? {}) || v in (activeScenario.variant_quantities ?? {}))
     return products.map((v, i) => ({
-      mu: v,
+      fe: v,
       orig: v,
       color: ownerOf(v)?.row.color ?? defaultVariantColor(i),
       number: activeScenario.variant_quantities?.[v] ?? 0,
@@ -6100,58 +6100,58 @@ export default function Canvas() {
   }
 
   // A product's job colour set from the Start's properties: written into that
-  // Start's own MU table (the product's row is added when it has none yet).
-  const setProductColor = (id: string, mu: string, color: string) => {
+  // Start's own FE table (the product's row is added when it has none yet).
+  const setProductColor = (id: string, fe: string, color: string) => {
     // The Start that releases it (its table lists it), else this one.
-    const start = startBoxes.find((st) => startTableOf(st).some((x) => x.mu === mu))
+    const start = startBoxes.find((st) => startTableOf(st).some((x) => x.fe === fe))
       ?? nodes.find((n) => n.id === id)
     if (!start) return
     id = start.id
     const table = startTableOf(start)
-    const next = table.some((x) => x.mu === mu)
-      ? table.map((x) => (x.mu === mu ? { ...x, color } : x))
+    const next = table.some((x) => x.fe === fe)
+      ? table.map((x) => (x.fe === fe ? { ...x, color } : x))
       : [...table, {
-          mu, name: '', color,
-          number: activeScenario?.variant_quantities?.[mu] ?? 0,
-          interval: activeScenario?.variant_intervals?.[mu] ?? null,
+          fe, name: '', color,
+          number: activeScenario?.variant_quantities?.[fe] ?? 0,
+          interval: activeScenario?.variant_intervals?.[fe] ?? null,
         }]
-    updateNode(id, { muTable: next })
+    updateNode(id, { feTable: next })
   }
 
-  // Each product's colour (Start's MU table, else the defaults) for the
+  // Each product's colour (Start's FE table, else the defaults) for the
   // moving jobs. Kept stable while the colours don't change, so the replay
   // doesn't re-read the run on every canvas edit.
   const variantColorsNow = (() => {
     const start = nodes.find((n) => inferStationType(n.data.label, n.data.stationType) === 'Source')
     const rows = start
-      ? muTableRows(start)
-      : Object.keys(activeScenario?.processflow_data ?? {}).map((v, i) => ({ mu: v, color: defaultVariantColor(i) }))
-    return Object.fromEntries(rows.map((r) => [r.mu, r.color ?? '']))
+      ? feTableRows(start)
+      : Object.keys(activeScenario?.processflow_data ?? {}).map((v, i) => ({ fe: v, color: defaultVariantColor(i) }))
+    return Object.fromEntries(rows.map((r) => [r.fe, r.color ?? '']))
   })()
   const variantColorsKey = JSON.stringify(variantColorsNow)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const variantColors = useMemo(() => variantColorsNow, [variantColorsKey])
 
-  // Apply on the MU table saves straight to the scenario: each row is a
-  // product — its quantity and interval; a renamed MU renames the product
+  // Apply on the FE table saves straight to the scenario: each row is a
+  // product — its quantity and interval; a renamed FE renames the product
   // everywhere (route, quantity, interval, setup matrix); a new row gets a
   // copy of the chosen product's route; a deleted row takes its route with
   // it. Name is kept in the Start's own settings.
-  const applyMuTable = async (startNode: Node<StationNodeData>, rows: MuDialogRow[]) => {
-    // Each Start keeps its own products in its own MU table.
+  const applyMuTable = async (startNode: Node<StationNodeData>, rows: FeDialogRow[]) => {
+    // Each Start keeps its own products in its own FE table.
     const starts = startBoxes.length > 0 ? startBoxes : [startNode]
     const isStart = (n: Node<StationNodeData>) => starts.some((st) => st.id === n.id)
     const ownRows = (st: Node<StationNodeData>) => rows.filter((r) => (r.start ?? stationKey(startNode)) === stationKey(st))
-    const tableOf = (st: Node<StationNodeData>): MuRow[] => ownRows(st)
-      .map(({ mu, number, name, interval, color }) => ({ mu, number, name, interval: interval ?? null, color }))
+    const tableOf = (st: Node<StationNodeData>): FeRow[] => ownRows(st)
+      .map(({ fe, number, name, interval, color }) => ({ fe, number, name, interval: interval ?? null, color }))
     // A Start's Exit Controller entries follow its renamed products; deleted
     // (or moved to another Start) ones go, new ones start unset.
     const byProduct = (st: Node<StationNodeData>, values?: Record<string, number>) => (values ? Object.fromEntries(
-      ownRows(st).filter((r) => r.orig !== undefined && r.orig in values).map((r) => [r.mu, values[r.orig!]]),
+      ownRows(st).filter((r) => r.orig !== undefined && r.orig in values).map((r) => [r.fe, values[r.orig!]]),
     ) : undefined)
     const setStartTable = () => setNodes((nds) => nds.map((n) => (
       isStart(n)
-        ? { ...n, data: { ...n.data, muTable: tableOf(n), muPriorities: byProduct(n, n.data.muPriorities), muPercentages: byProduct(n, n.data.muPercentages) } }
+        ? { ...n, data: { ...n.data, feTable: tableOf(n), fePriorities: byProduct(n, n.data.fePriorities), fePercentages: byProduct(n, n.data.fePercentages) } }
         : n
     )))
     if (!activeScenario) {
@@ -6162,15 +6162,15 @@ export default function Canvas() {
       const fresh = await scenariosApi.get(activeScenario.id)
       const flow = fresh.processflow_data ?? {}
       const renamed: Record<string, string> = {}
-      for (const r of rows) if (r.orig !== undefined) renamed[r.orig] = r.mu
+      for (const r of rows) if (r.orig !== undefined) renamed[r.orig] = r.fe
       const processflow: ScenarioCreate['processflow_data'] = {}
       const quantities: Record<string, number> = {}
       const intervals: Record<string, number> = {}
       for (const r of rows) {
         const source = r.orig !== undefined ? r.orig : r.copyFrom
-        processflow[r.mu] = JSON.parse(JSON.stringify(source !== undefined ? flow[source] ?? [] : []))
-        quantities[r.mu] = r.number
-        if (r.interval != null && r.interval > 0) intervals[r.mu] = r.interval
+        processflow[r.fe] = JSON.parse(JSON.stringify(source !== undefined ? flow[source] ?? [] : []))
+        quantities[r.fe] = r.number
+        if (r.interval != null && r.interval > 0) intervals[r.fe] = r.interval
       }
       // Setup matrix pairs ("from|to") follow renames; pairs of a deleted product go.
       const setupMatrix: Record<string, Record<string, number>> = {}
@@ -6195,14 +6195,14 @@ export default function Canvas() {
       }
       for (const st of starts) {
         const key = stationKey(st)
-        const muPriorities = byProduct(st, st.data.muPriorities)
-        const muPercentages = byProduct(st, st.data.muPercentages)
+        const fePriorities = byProduct(st, st.data.fePriorities)
+        const fePercentages = byProduct(st, st.data.fePercentages)
         stations[key] = {
           ...(stations[key] ?? { 'Station Type': 'Source', capacity: 1, shifts_per_day: 1, operator_per_station: 0 }),
-          'MU Table': tableOf(st),
-          'MU Strategy': st.data.muStrategy ?? stations[key]?.['MU Strategy'] ?? 'cyclic',
-          ...(muPriorities ? { 'MU Priorities': muPriorities } : {}),
-          ...(muPercentages ? { 'MU Percentages': muPercentages } : {}),
+          'FE Table': tableOf(st),
+          'FE Strategy': st.data.feStrategy ?? stations[key]?.['FE Strategy'] ?? 'cyclic',
+          ...(fePriorities ? { 'FE Priorities': fePriorities } : {}),
+          ...(fePercentages ? { 'FE Percentages': fePercentages } : {}),
         } as StationConfig
       }
       // Lines on the drawing follow the products: renamed, copied for a new
@@ -6210,7 +6210,7 @@ export default function Canvas() {
       const retag = (products: string[]) => {
         const next = new Set<string>()
         for (const p of products) if (p in renamed) next.add(renamed[p])
-        for (const r of rows) if (r.orig === undefined && r.copyFrom && products.includes(r.copyFrom)) next.add(r.mu)
+        for (const r of rows) if (r.orig === undefined && r.copyFrom && products.includes(r.copyFrom)) next.add(r.fe)
         return Array.from(next)
       }
       const savedRoutes = fresh.canvas_layout?.routes
@@ -6225,7 +6225,7 @@ export default function Canvas() {
             routes: savedRoutes
               ? Object.fromEntries(rows.flatMap((r) => {
                   const from = r.orig ?? r.copyFrom
-                  return from !== undefined && savedRoutes[from] !== undefined ? [[r.mu, savedRoutes[from]]] : []
+                  return from !== undefined && savedRoutes[from] !== undefined ? [[r.fe, savedRoutes[from]]] : []
                 }))
               : undefined,
           }
@@ -6281,10 +6281,10 @@ export default function Canvas() {
       .filter(isRouteStation)
       .map(groupKey),
   ))]))
-  // The Start(s) a product comes from: its "Released from" in the MU table.
+  // The Start(s) a product comes from: its "Released from" in the FE table.
   const releasingStarts = (p: string): Node<StationNodeData>[] => {
     if (startBoxes.length < 2) return startBoxes
-    const owner = muTableRows(startBoxes[0]).find((r) => r.mu === p)?.start
+    const owner = feTableRows(startBoxes[0]).find((r) => r.fe === p)?.start
     const own = startBoxes.filter((st) => stationKey(st) === owner)
     return own.length > 0 ? own : startBoxes
   }
@@ -6555,16 +6555,16 @@ export default function Canvas() {
                 </button>
               )}
               <span className="text-xs text-gray-400">{nodes.length} stations · {edges.length} connections</span>
-              {muDialogNodeId && (() => {
-                const startNode = nodes.find((n) => n.id === muDialogNodeId)
+              {feDialogNodeId && (() => {
+                const startNode = nodes.find((n) => n.id === feDialogNodeId)
                 if (!startNode) return null
                 return (
                   <MuTableDialog
                     startName={stationKey(startNode)}
                     starts={startBoxes.map(stationKey)}
-                    initial={muTableRows(startNode)}
+                    initial={feTableRows(startNode)}
                     onApply={(rows) => applyMuTable(startNode, rows)}
-                    onClose={() => setMuDialogNodeId(null)}
+                    onClose={() => setFeDialogNodeId(null)}
                   />
                 )
               })()}
@@ -6707,9 +6707,9 @@ export default function Canvas() {
                   setSelectedNode(node as Node<StationNodeData>)
                   setSelectedEdgeId(null)
                   setRoutesOpen(false)
-                  // Clicking Start opens its MU table.
+                  // Clicking Start opens its FE table.
                   const data = (node as Node<StationNodeData>).data
-                  if (inferStationType(data.label, data.stationType) === 'Source') setMuDialogNodeId(node.id)
+                  if (inferStationType(data.label, data.stationType) === 'Source') setFeDialogNodeId(node.id)
                 }}
                 onEdgeClick={(_, edge) => { setSelectedEdgeId(edge.id); setSelectedNode(null); setRoutesOpen(false) }}
                 onPaneClick={() => { setSelectedNode(null); setSelectedEdgeId(null) }}
@@ -6796,15 +6796,15 @@ export default function Canvas() {
                 onDelete={deleteNode}
                 onSaveStation={() => { setSelectedNode(null); handleSave(false) }}
                 onAddParallel={addParallelMachine}
-                onOpenMuTable={setMuDialogNodeId}
+                onOpenMuTable={setFeDialogNodeId}
                 productColors={variantColors}
                 onProductColor={setProductColor}
                 products={variants}
                 startProducts={inferStationType(selectedNode.data.label, selectedNode.data.stationType) === 'Source'
-                  ? muTableRows(selectedNode).filter((r) => r.start === stationKey(selectedNode)).map((r) => r.mu)
+                  ? feTableRows(selectedNode).filter((r) => r.start === stationKey(selectedNode)).map((r) => r.fe)
                   : []}
                 allStartProducts={inferStationType(selectedNode.data.label, selectedNode.data.stationType) === 'Source'
-                  ? muTableRows(selectedNode).map((r) => r.mu)
+                  ? feTableRows(selectedNode).map((r) => r.fe)
                   : []}
                 onAddWorkplace={addWorkplaceFor}
                 onRemoveWorkplace={removeWorkplaceFor}

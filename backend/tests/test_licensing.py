@@ -295,21 +295,41 @@ def test_each_user_has_own_license(web):
 def test_web_flow_over_http(web, monkeypatch):
     from fastapi.testclient import TestClient
     from backend.storage import database
+    from backend import email_service
     import main
 
     monkeypatch.setattr(main, "SessionLocal", database.SessionLocal)   # main imported its own reference
+    # Capture the verification link instead of sending real mail.
+    sent: dict[str, str] = {}
+    monkeypatch.setattr(email_service, "send_verification_email",
+                        lambda to, raw_token: sent.__setitem__(to, raw_token))
     features, _ = web
     features.update({"limit.scenarios": 1})
     with TestClient(main.app) as c:
         assert c.get("/api/license/status").json()["signed_in"] is False
-        # Signup only creates the account; the key is entered after, signed in.
-        assert c.post("/api/auth/signup", json={"username": "ann", "password": "short"}).status_code == 400
+        # Short password is rejected (email present, so only the length fails).
+        assert c.post("/api/auth/signup",
+                      json={"username": "ann", "password": "short", "email": "ann@x.com"}).status_code == 400
+        # Email is now required.
+        assert c.post("/api/auth/signup",
+                      json={"username": "ann", "password": "long-enough"}).status_code == 400
+        # Signup only creates the account (no token) and emails a verify link.
         r = c.post("/api/auth/signup", json={"username": "ann", "password": "long-enough", "email": "Ann@x.com"})
-        assert r.status_code == 201
-        token = r.json()["token"]
-        h = {"Authorization": f"Bearer {token}"}
+        assert r.status_code == 201 and "token" not in r.json()
+        # Duplicate email is a conflict (stored lower-cased).
         r = c.post("/api/auth/signup", json={"username": "ann2", "password": "long-enough", "email": "ann@x.com"})
         assert r.status_code == 409 and "email" in r.json()["detail"]
+
+        # Login is blocked until the email is verified.
+        r = c.post("/api/auth/login", json={"username": "ann", "password": "long-enough"})
+        assert r.status_code == 403 and r.json()["detail"] == "Email not verified"
+
+        # Verify with the captured token, then log in for real.
+        assert c.post("/api/auth/verify-email", json={"token": sent["ann@x.com"]}).status_code == 200
+        r = c.post("/api/auth/login", json={"username": "ann", "password": "long-enough"})
+        assert r.status_code == 200
+        token = r.json()["token"]
+        h = {"Authorization": f"Bearer {token}"}
 
         st = c.get("/api/license/status", headers=h).json()
         assert st["mode"] == "user" and st["signed_in"] and st["state"] == "unlicensed"
